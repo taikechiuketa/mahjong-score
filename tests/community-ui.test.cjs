@@ -2,7 +2,7 @@ const {JSDOM}=require('jsdom');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const html=fs.readFileSync('community.html','utf8'),code=fs.readFileSync('community.js','utf8');
-const fixture={id:'event-one',name:'たけち',title:'土曜の募集',date:'2026-11-21',start:'18:00',end:'',place:'たけちゃお',rule:'normal',existing:2,vacancies:1,remaining:1,participants:[],note:'<img src=x onerror=alert(1)>',mine:false,joined:false,following:false,closed:0,version:1};
+const fixture={id:'event-one',name:'たけち',title:'土曜の募集',date:new Date(Date.now()+86400000).toISOString().slice(0,10),start:'18:00',end:'',place:'たけちゃお',rule:'normal',existing:2,vacancies:1,remaining:1,participants:[],note:'<img src=x onerror=alert(1)>',mine:false,joined:false,following:false,closed:0,version:1};
 const calls=[];let failPost=false;let deleted=false;let actorEvent=structuredClone(fixture);let messages=[];
 const dom=new JSDOM(html,{url:'https://taikechiuketa.github.io/mahjong-score/community.html',runScripts:'outside-only',pretendToBeVisual:true});
 const w=dom.window;w.scrollTo=()=>{};w.confirm=()=>true;w.AbortSignal.timeout=()=>new w.AbortController().signal;

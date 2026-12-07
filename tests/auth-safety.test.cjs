@@ -137,4 +137,25 @@ if(process.env.TEST_PUBLIC_SNAPSHOT){
  });
 }
 
+test('点数の±操作は負数保存・自動補完・フォーカスを維持する',async()=>{
+ const server=fixture();server.current=structuredClone(set);server.current.rounds[0].autoTarget='c';server.current.rounds[0].autoIds=['c'];
+ const a=await app({server});const input=a.w.document.querySelector('input[data-player="a"]');const button=input.closest('td').querySelector('[data-toggle-sign]');
+ input.focus();button.click();assert.equal(input.value,'-50');assert.equal(a.w.document.activeElement,input);assert(input.classList.contains('negative'));
+ const current=JSON.parse(a.w.localStorage.getItem(keys[0]));assert.equal(current.rounds[0].scores.a,'-50');assert.equal(current.rounds[0].scores.c,'70');
+ button.click();assert.equal(input.value,'50');assert.equal(databaseWrites(a).length,0);a.dom.window.close();
+});
+test('チップの±操作は精算額・警告を更新し、通常保存で公開へ反映する',async()=>{
+ const server=fixture();server.current=structuredClone(set);server.current.players[0].chips=5;
+ const a=await app({server});const input=a.w.document.querySelector('[data-chip="a"]');input.closest('td').querySelector('[data-toggle-sign]').click();
+ assert.equal(input.value,'-5');assert(input.classList.contains('negative-chip'));assert.match(a.w.document.getElementById('chipWarning').textContent,/-5/);
+ assert.equal(a.w.document.querySelector('[data-settlement-amounts]').cells[1].textContent,'+4,500pt');
+ a.w.document.getElementById('saveSet').click();await settle(a.w);assert.equal(a.remote().data.history[0].players[0].chips,'-5');
+ assert.equal(a.public().results.find(x=>x.kind==='sets-v2').sets[0].players[0].chips,-5);a.dom.window.close();
+});
+test('履歴編集の±操作はドラフトに保護し、空欄と抜け番を維持する',async()=>{
+ const a=await app();a.w.eval('startHistoryEdit(0)');const input=a.w.document.querySelector('input[data-player="a"]');input.closest('td').querySelector('[data-toggle-sign]').click();
+ const draft=()=>JSON.parse(a.w.localStorage.getItem('takechart-history-draft-v1')).set;
+ assert.equal(draft().rounds[0].scores.a,'-50');input.value='';input.dispatchEvent(new a.w.Event('input',{bubbles:true}));input.closest('td').querySelector('[data-toggle-sign]').click();assert.equal(input.value,'');assert.equal(draft().rounds[0].scores.a,'');
+ a.w.eval("state.rounds[0].scores.a='skip';renderSheet()");assert(!a.w.document.querySelector('[data-player="a"]').closest('td').querySelector('[data-toggle-sign]'));assert.equal(databaseWrites(a).length,0);a.dom.window.close();
+});
 (async()=>{for(const [n,f]of tests){try{await f();console.log('PASS '+n)}catch(e){console.error('FAIL '+n);console.error(e);process.exitCode=1}}})();
