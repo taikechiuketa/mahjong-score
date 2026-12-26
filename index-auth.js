@@ -2,9 +2,11 @@
 const safety = window.TakechartSafety;
 const cloudSessionKey = 'takechao-cloud-session-v1';
 const baselineId = 'baseline:' + cloudOwner;
+const attemptId = 'attempt:' + cloudOwner;
 let cloudToken, cloudRefresh, cloudExpiry = 0, cloudRevision;
 let cloudReady = false, cloudBusy = false, cloudPending = false, publicPending = false;
 let latestSnapshot, baselineData;
+let resendWanted = false, probing = false, lastInputAt = 0;
 let editorLockHeld=false,releaseEditorLock;
 async function ensureEditorLock(){
   if(editorLockHeld||!navigator.locks)return;
@@ -96,6 +98,18 @@ async function rememberBaseline(data, revision, pending=false) {
   baselineData=copy(data);cloudRevision=revision;publicPending=pending;
   rememberCloud();
 }
+// If the reply to our own write was lost, recognise it instead of reporting another device.
+async function adoptOwnWrite(saved) {
+  const attempt=await safety.get(attemptId);
+  if(saved&&attempt&&Date.parse(saved.updated_at)===Date.parse(attempt.revision)&&equalData(saved.data,attempt.data))
+    await rememberBaseline(saved.data,saved.updated_at,true);
+}
+// Local input can continue only when the DB is still the version this device last saw.
+// Missing local storage or fewer sets is not ordinary input, so ask the user as before.
+function canContinueLocal(local, saved, baseline) {
+  return Boolean(baseline && baseline.revision===saved.updated_at && equalData(baseline.data,saved.data) &&
+    localStorage.getItem(KEY)!==null && local.history.length>=saved.data.history.length);
+}
 async function applyCloud(saved) {
   const data=checkData(copy(saved.data));
   await safety.checkpoint('before-cloud-load',{raw:safety.raw(),draft:localStorage.getItem('takechart-history-draft-v1')});
@@ -106,7 +120,7 @@ async function applyCloud(saved) {
   openWorkspace('保存済みデータを読み込みました。');
 }
 function showConflict(saved, local) {
-  cloudReady=false;latestSnapshot=saved;
+  cloudReady=false;resendWanted=false;latestSnapshot=saved;
   $('workspace').hidden=$('authGate').hidden=true;$('reconcileGate').hidden=false;
   $('accountState').textContent='ログイン済み・データを確認してください';$('accountLogout').hidden=false;
   $('reconcileMessage').textContent=`DB：${saved?.data.history.length||0}セット ／ この端末：${local.history.length}セット。端末の未送信入力、または別の端末の更新を確認しました。DBを選んでも端末のコピーは残ります。`;
@@ -126,12 +140,17 @@ async function loadCloud() {
   }
   await safety.checkpoint('device-before-login',{data:local,draft:localStorage.getItem('takechart-history-draft-v1')});
   if(saved)await safety.checkpoint('cloud',saved.data,saved.updated_at);
+  if(saved&&(await safety.get(baselineId))?.revision!==saved.updated_at)await adoptOwnWrite(saved);
   const baseline=await safety.get(baselineId);
   const pending=baseline ? !equalData(local,baseline.data) : hasInput(local);
   if(saved && equalData(local,saved.data)) {
     state=copy(saved.data.current);master=copy(saved.data.master);
     await rememberBaseline(saved.data,saved.updated_at,Boolean(baseline?.publicPending && baseline.revision===saved.updated_at));
     openWorkspace(publicPending?'保存済み・成績ページへの反映待ち。「保存を再試行」を押してください。':'最新の保存済みデータを確認しました。');
+  } else if(saved && canContinueLocal(local,saved,baseline)) {
+    state=local.current;master=local.master;
+    await rememberBaseline(saved.data,saved.updated_at,Boolean(baseline.publicPending));
+    openWorkspace('入力の続きから再開しました・DBには未送信です。');
   } else if(saved && !pending) {
     await applyCloud(saved);
   } else if(saved || hasInput(local)) {
@@ -142,10 +161,14 @@ async function loadCloud() {
     openWorkspace('保存データはまだありません。「新しいセット」から始めてください。');
   }
 }
+const waitingMessage='電波が届かないため未送信です。入力は続けられます。つながったら自動で送信します。';
 async function connect() {
+  const wasReady=cloudReady;
   setBusy(true);$('authRetry').hidden=true;
   try {await loadCloud();}
-  catch(error) {showLogin('データを安全に読み込めませんでした。別の記録タブがあれば閉じて、再試行してください。端末とDBのデータは保護されています。');$('authRetry').hidden=false;cloudStatus('読み込み未完了・送信は停止中');}
+  catch(error) {
+    if(wasReady&&cloudReady&&error.retryable){cloudStatus(resendWanted?waitingMessage:'電波が届かないため接続を確認できません。入力はこのまま続けられます。');return;}
+    showLogin('データを安全に読み込めませんでした。別の記録タブがあれば閉じて、再試行してください。端末とDBのデータは保護されています。');$('authRetry').hidden=false;cloudStatus('読み込み未完了・送信は停止中');}
   finally {setBusy(false);}
 }
 $('cloudLogin').onsubmit=async event=>{
@@ -179,6 +202,7 @@ $('chooseLocal').onclick=async()=>{
     await safety.checkpoint('local-selected',data);
     if(saved)await safety.checkpoint('cloud',saved.data,saved.updated_at);
     state=data.current;master=data.master;baselineData=copy(saved?.data);cloudRevision=saved?.updated_at;
+    if(saved)await rememberBaseline(saved.data,saved.updated_at);
     openWorkspace('端末のデータで再開しました・DBには未送信です。「入力を保存」で反映します。');
   }catch(error){$('reconcileMessage').textContent='再開できませんでした。'+error.message;}
   finally{setBusy(false);}
@@ -202,12 +226,13 @@ async function publishResults(data, revision, prior) {
 async function syncCloud() {
   if(!cloudToken||!cloudReady)return;
   cloudPending=true;if(cloudBusy)return;
-  setBusy(true);
+  setBusy(true);resendWanted=false;
   try {
     while(cloudPending) {
       cloudPending=false;
       if(Date.now()+60000>=cloudExpiry)await renewCloud();
       const saved=await cloudSnapshot();
+      if(saved&&saved.updated_at!==cloudRevision)await adoptOwnWrite(saved);
       if(saved?.updated_at!==cloudRevision)throw Error('conflict');
       const data=checkData(liveData());
       await safety.checkpoint('device-before-write',{data,draft:localStorage.getItem('takechart-history-draft-v1')});
@@ -223,6 +248,7 @@ async function syncCloud() {
         if(Date.parse(updated_at)===Date.parse(cloudRevision))updated_at=new Date(Date.parse(updated_at)+1).toISOString();
         cloudStatus('保存中…');
         const path=cloudRevision?privatePath+'?owner_id=eq.'+cloudOwner+'&updated_at=eq.'+encodeURIComponent(cloudRevision):privatePath;
+        await safety.put({id:attemptId,data:copy(data),revision:updated_at});
         const rows=await cloudRequest(path,{token:cloudToken,method:cloudRevision?'PATCH':'POST',data:{owner_id:cloudOwner,data,updated_at}});
         if(rows.length!==1)throw Error('conflict');
         updated_at=rows[0].updated_at;
@@ -231,11 +257,16 @@ async function syncCloud() {
       try {
         await publishResults(data,updated_at,prior);
         await rememberBaseline(data,updated_at,false);
-      }catch(error){cloudStatus('DBに保存済み・成績ページへの反映待ち。「保存を再試行」を押してください。');break;}
+      }catch(error){
+        resendWanted=Boolean(error.retryable);
+        cloudStatus(resendWanted?'DBに保存済み・成績ページへの反映待ち。つながったら自動で反映します。':'DBに保存済み・成績ページへの反映待ち。「保存を再試行」を押してください。');break;
+      }
       cloudStatus(equalData(data,liveData())?'保存済み・公開成績にも反映しました。':'保存済み・端末に追加の未送信入力があります。');
     }
   }catch(error) {
-    cloudPending=false;cloudReady=false;
+    cloudPending=false;
+    if(error.retryable){resendWanted=true;cloudStatus(waitingMessage);showSaveToast(waitingMessage);return;}
+    cloudReady=false;
     cloudStatus('保存未完了・端末の入力は残っています。');
     if(error.message==='conflict') {
       try {const saved=await cloudSnapshot();if(saved)await safety.checkpoint('cloud-conflict',saved.data,saved.updated_at);await safety.checkpoint('device-conflict',liveData());showConflict(saved,liveData());}
@@ -243,6 +274,20 @@ async function syncCloud() {
     }else {$('authRetry').hidden=false;$('authGate').hidden=false;$('cloudLogin').hidden=true;$('authMessage').textContent='保存できませんでした。端末の入力は残っています。「再試行」で接続とデータを確認します。';$('workspace').inert=true;}
   }finally {setBusy(false);if(!cloudReady)$('workspace').inert=true;}
 }
+// Resend only what the user already asked to save. Probe first so that input is not blocked
+// while there is still no signal, and do not close the keyboard while the user is typing.
+async function resend() {
+  const blocked=()=>!resendWanted||cloudBusy||!cloudReady||document.hidden||document.querySelector('dialog[open]')||
+    (document.activeElement?.closest('#workspace input,#workspace select')&&Date.now()-lastInputAt<30000);
+  if(probing||blocked())return;
+  probing=true;
+  try{await cloudRequest('/rest/v1/takechao_public_results?id=eq.1&select=updated_at');}
+  catch{return;}finally{probing=false;}
+  if(!blocked())await syncCloud();
+}
+for(const type of ['input','focusin'])$('workspace').addEventListener(type,()=>{lastInputAt=Date.now();});
+window.addEventListener('online',resend);
+setInterval(resend,10000);
 $('cloudSave').onclick=()=>syncCloud();
 $('cloudSave').textContent='入力を保存・保存を再試行';
 $('cloudRestore').hidden=true;$('cloudLogout').hidden=true;
@@ -258,7 +303,7 @@ async function logout() {
     try{if(Date.now()+60000>=cloudExpiry)await renewCloud();await cloudRequest('/auth/v1/logout?scope=local',{token:cloudToken,method:'POST'});}catch{revoked=false;}
     localStorage.removeItem(cloudSessionKey);
     releaseEditorLock?.();releaseEditorLock=undefined;
-    cloudToken=cloudRefresh=undefined;cloudReady=false;cloudPending=false;
+    cloudToken=cloudRefresh=undefined;cloudReady=false;cloudPending=resendWanted=false;
     for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
     if(editing){state=editing.current;editing=null;}
     showLogin(revoked?'ログアウトしました。未送信データと復旧コピーはこの端末に保持しています。':'この端末ではログアウトしました。通信できずサーバー側の失効確認は未完了です。');
@@ -346,7 +391,7 @@ window.addEventListener('beforeunload',event=>{
   if(cloudToken&&(editing||!equalData(liveData(),baselineData)||cloudBusy)){event.preventDefault();event.returnValue='';}
 });
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible'&&cloudReady&&!cloudBusy&&!editing)connect();
+  if(document.visibilityState==='visible'&&cloudReady&&!cloudBusy&&!editing)connect().then(resend);
 });
 window.addEventListener('pagehide',()=>{releaseEditorLock?.();releaseEditorLock=undefined;});
 resumeCloud();

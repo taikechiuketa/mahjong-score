@@ -1025,11 +1025,16 @@ async function cloudRequest(path,{token,method='GET',data}={}){
     headers['Content-Type']='application/json';
     headers.Prefer='return=representation';
   }
-  const response=await fetch(cloudUrl+path,{method,headers,cache:'no-store',signal:AbortSignal.timeout(20000),body:data===undefined?undefined:JSON.stringify(data)});
-  if(!response.ok)throw Error('HTTP '+response.status);
-  return response.status===204?null:response.json();
+  // retryable: no usable answer reached us, so the same request may work later.
+  const failure=(message,retryable)=>Object.assign(Error(message),{retryable});
+  let response;
+  try{response=await fetch(cloudUrl+path,{method,headers,cache:'no-store',signal:AbortSignal.timeout(20000),body:data===undefined?undefined:JSON.stringify(data)});}
+  catch{throw failure('offline',true);}
+  if(!response.ok)throw failure('HTTP '+response.status,response.status>=500||response.status===429||response.status===408);
+  if(response.status===204)return null;
+  try{return await response.json();}catch{throw failure('offline',true);}
 }
 
 const cloudOwner='805a1a29-f048-4dc4-9671-93155fb13d2c';
 const privatePath='/rest/v1/takechao_private_state';
-</script><script src="./index-auth.js"></script><script src="./set-identity.js"></script></body></html>
+</script><script src="./index-auth.js?v=offline-resume-20261226"></script><script src="./set-identity.js"></script></body></html>
