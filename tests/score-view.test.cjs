@@ -29,7 +29,7 @@ async function publicPage(search=''){
  w.HTMLDialogElement.prototype.close=function(){this.open=false};
  w.fetch=async()=>({ok:true,json:async()=>[{results:[{kind:'sets-v2',sets}],updated_at:'2026-11-15T00:00:00Z'}]});
  w.eval(fs.readFileSync('set-analysis.js','utf8'));
- for(const file of ['stats-shared.js','monthly-ranking.js'])vm.runInContext(fs.readFileSync(file,'utf8'),dom.getInternalVMContext());
+ for(const file of ['stats-shared.js','period-ranking.js'])vm.runInContext(fs.readFileSync(file,'utf8'),dom.getInternalVMContext());
  for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(m[1],dom.getInternalVMContext());
  for(let i=0;i<10;i++)await new Promise(r=>setTimeout(r,5));
  return {dom,w,el:id=>w.document.getElementById(id)};

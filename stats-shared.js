@@ -3,10 +3,12 @@
 let ratingPlayerId;
 let selectedPlayerId;
 let playerStatsAllTime=false;
-let playerStatsMonth='';
+let playerStatsRange='';
 let playerStatsMode='all';
 function setMonth(set){return String(set.date||'').replaceAll('/','-').slice(0,7)}
-function monthLabel(month){return month.replace('-','年')+'月'}
+// A period is 'YYYY-MM' or 'YYYY'.
+function inPeriod(set,period){return setMonth(set).startsWith(period)}
+function periodLabel(period){return period.length===4?period+'年':period.replace('-','年')+'月'}
 function roundRule(mode){return mode==='north'||mode==='yonma'?mode:'normal'}
 function roundSize(mode){return roundRule(mode)==='normal'?3:4}
 function roundLabel(mode){return {normal:'三麻',north:'四人三麻',yonma:'四人麻雀'}[roundRule(mode)]}
@@ -192,7 +194,7 @@ function renderRatings(sets,matches){
   panel.innerHTML=`<figure class="player-trend"><figcaption>${esc(player.name)}のR推移　${Math.round(values[0])} → ${Math.round(values.at(-1))}</figcaption><svg viewBox="0 0 324 124" role="img" aria-label="選択期間のレーティング推移"><text x="2" y="${max===min?60:15}" font-size="10">${Math.round(max)}</text>${max!==min?`<text x="2" y="104" font-size="10">${Math.round(min)}</text>`:''}<polyline points="${path}" fill="none" stroke="#c60027" stroke-width="2.5"/><text x="38" y="118" font-size="9">${esc(points[0].date)}</text>${points.length>1?`<text x="312" y="118" text-anchor="end" font-size="9">${esc(points.at(-1).date)}</text>`:''}</svg></figure>`;
 }
 function selectStatsView(view){
-  for(const [name,panel,button] of [['totals','totalsPanel','showTotals'],['rating','ratingPanel','showRating'],['monthly','monthlyPanel','showMonthly']]){
+  for(const [name,panel,button] of [['totals','totalsPanel','showTotals'],['rating','ratingPanel','showRating'],['monthly','monthlyPanel','showMonthly'],['yearly','yearlyPanel','showYearly']]){
     const active=name===view;
     $(panel).hidden=!active;
     $(button).classList.toggle('active',active);
@@ -277,7 +279,7 @@ function renderOpponentStats(sets,mode){
       '</tbody></table></div>':'<p class="hint">この条件で集計できる対戦相手はいません。</p>')+'</details>';
 }
 function renderPlayerStats(){
-  const matches=playerStatsMonth?set=>setMonth(set)===playerStatsMonth:playerStatsAllTime?()=>true:statsDateFilter();
+  const matches=playerStatsRange?set=>inPeriod(set,playerStatsRange):playerStatsAllTime?()=>true:statsDateFilter();
   const mode=playerStatsMode;
   const sets=savedSets().filter(matches);
   if(mode==='trend'){
@@ -342,8 +344,8 @@ function renderPlayerStats(){
   $('playerStatsResults').innerHTML='<table class="history-table"><tbody>'+metrics.map(([label,result,metric,ascending])=>
     `<tr><th scope="row">${label}</th>${metric?`<td class="metric-value${String(result).startsWith('-')?' negative':''}">${result}</td><td class="metric-rank">${placement(metric,ascending)}</td>`:`<td class="rank-breakdown" colspan="2">${result}</td>`}</tr>`).join('')+'</tbody></table>'+renderOpponentStats(sets,mode);
 }
-function openPlayerStats(id,name,mode='all',allTime=false,month=''){
-  playerStatsMonth=month;
+function openPlayerStats(id,name,mode='all',allTime=false,period=''){
+  playerStatsRange=period;
   playerStatsAllTime=allTime;
   selectedPlayerId=id;
   $('playerStatsTitle').textContent=name+'の個人成績';
@@ -352,7 +354,7 @@ function openPlayerStats(id,name,mode='all',allTime=false,month=''){
 }
 function selectPlayerStatsTab(mode){
   playerStatsMode=mode;
-  $('playerStatsPeriod').textContent=(playerStatsMonth?monthLabel(playerStatsMonth):playerStatsAllTime?'全期間':statsPeriodLabel())+' ・ '+(mode==='all'?'すべてのルール':mode==='trend'?'すべてのルール・推移':roundLabel(mode));
+  $('playerStatsPeriod').textContent=(playerStatsRange?periodLabel(playerStatsRange):playerStatsAllTime?'全期間':statsPeriodLabel())+' ・ '+(mode==='all'?'すべてのルール':mode==='trend'?'すべてのルール・推移':roundLabel(mode));
   for(const tab of $('playerStatsTabs').querySelectorAll('[role="tab"]')){
     const selected=tab.dataset.mode===mode;
     tab.classList.toggle('active',selected);
@@ -368,7 +370,7 @@ function renderStandings(sets){
   $('totalsPanelContext').textContent=statsPeriodLabel()+' ・ '+$('totalsMode').selectedOptions[0].textContent;
   $('ratingPanelContext').textContent='現在R：全期間 ・ '+$('ratingMode').selectedOptions[0].textContent;
   if(!$('ratingPanel').hidden)renderRatings(sets,statsDateFilter('ratingTrend'));
-  if(!$('monthlyPanel').hidden)renderMonthlyRanking(sets);
+  for(const kind of ['monthly','yearly'])if(!$(kind+'Panel').hidden)renderRanking(kind,sets);
   const mode=$('totalsMode').value;
   const rows=aggregateStats(sets.filter(matches),mode).filter(r=>r.rankingVisible);
   const rankCount=mode==='all'?0:roundSize(mode);
@@ -412,6 +414,7 @@ function bindStatsControls(){
   $('showTotals').onclick=()=>selectStatsView('totals');
   $('showRating').onclick=()=>selectStatsView('rating');
   $('showMonthly').onclick=()=>selectStatsView('monthly');
+  $('showYearly').onclick=()=>selectStatsView('yearly');
   for(const id of ['statsPeriod','statsMonth','statsFrom','statsTo','totalsMode','ratingMode','ratingTrendPeriod','ratingTrendMonth','ratingTrendFrom','ratingTrendTo'])$(id).onchange=renderStats;
   $('historyPlayer').onchange=$('historyRule').onchange=renderStats;
   $('ratingTable').onclick=e=>{
@@ -439,5 +442,6 @@ function bindStatsControls(){
     selectPlayerStatsTab(tabs[target].dataset.mode);
     tabs[target].focus();
   };
-  bindMonthlyRanking();
+  bindRanking('monthly');
+  bindRanking('yearly');
 }

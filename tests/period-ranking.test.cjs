@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');const vm=require('node:vm');
 const context=vm.createContext({master:[],console});
 vm.runInContext("const value=v=>v===''||v==='skip'?0:Number(v)||0;",context);
-for(const file of ['stats-shared.js','monthly-ranking.js'])vm.runInContext(fs.readFileSync(file,'utf8'),context);
+for(const file of ['stats-shared.js','period-ranking.js'])vm.runInContext(fs.readFileSync(file,'utf8'),context);
 const people=['a','b','c','d'].map(id=>({id,masterId:id,name:id.toUpperCase(),chips:0}));
 const round=(a,b,c,d='skip',mode='normal')=>({mode,scores:{a,b,c,d}});
 const set=(date,sequence,rounds,chips=[0,0,0,0])=>({date,sequence,rate:100,chipRate:50,players:people.map((p,i)=>({...p,chips:chips[i]})),rounds});
@@ -13,7 +13,7 @@ const sets=[
  set('2026/12/05',1,[round(10,0,-10),round(20,20,-40)]),
  set('2026/12/20',1,[round(-60,30,10,20,'yonma')])
 ];
-const run=(month,mode='all')=>Object.fromEntries(vm.runInContext('monthlyRecords',context)(sets,month,mode).map(r=>[r.name,r]));
+const run=(month,mode='all')=>Object.fromEntries(vm.runInContext('periodRecords',context)(sets,month,mode).map(r=>[r.name,r]));
 const dec=run('2026-12');
 assert.deepEqual(['A','B','C','D'].map(n=>dec[n].pt),[15,55,-120,50]);
 assert.deepEqual(['A','B','C','D'].map(n=>dec[n].yen),[1650,5350,-12000,5000]);
@@ -32,6 +32,13 @@ const ratings=vm.runInContext('calculateRatings',context);
 const before=ratings(sets.filter(s=>s.date<'2026/12'),'all').find(r=>r.id==='a').rating,after=ratings(sets,'all').find(r=>r.id==='a').rating;
 assert.equal(dec.A.rating,Math.round(after)-Math.round(before));
 console.log('PASS 月初めからのレーティング変動');
+const year=run('2026');
+assert.equal(year.A.pt,105);assert.equal(year.A.topStreak,4);assert.equal(year.A.high.date,'2026/11/30');
+assert.equal(year.A.rating,Math.round(after)-1500);assert.equal(run('2025').A,undefined);
+sets.push(set('2027/01/02',1,[round(70,-30,-40)]));
+assert.equal(run('2026').A.pt,105);assert.equal(run('2027').A.pt,70);assert.equal(run('2027').A.topStreak,1);
+console.log('PASS 年間：月をまたぐ連続記録・年をまたがない集計・年初めからの変動');
+sets.pop();
 const podium=vm.runInContext('podium',context),rec=[5,9,7,7,null,1].map((v,i)=>({name:'P'+i,v}));
 const names=(asc)=>podium(rec,r=>r.v,asc).map(r=>r.place+r.record.name).join();
 assert.equal(names(false),'1P1,2P2,2P3');assert.equal(names(true),'1P5,2P0,3P2,3P3');
