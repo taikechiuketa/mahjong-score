@@ -59,3 +59,6 @@
 .ranking-side li button{background:none;color:inherit;padding:4px 0;min-height:32px;text-align:left;font-size:14px;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:#b4b4ba;text-underline-offset:3px}
 .ranking-place{width:20px;height:20px;border-radius:50%;background:#e4e4e7;font-size:12px;font-weight:700;display:grid;place-items:center}
 .ranking-side:not(.worst) .place-1{background:#f2c94c}
+
+/* While typing scores, use the space above the keyboard for the table (score-keyboard.js). */
+.score-keyboard .navtabs{position:static}
