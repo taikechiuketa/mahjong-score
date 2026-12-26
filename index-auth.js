@@ -8,11 +8,12 @@ let cloudReady = false, cloudBusy = false, cloudPending = false, publicPending =
 let latestSnapshot, baselineData;
 let resendWanted = false, probing = false, lastInputAt = 0;
 let editorLockHeld=false,releaseEditorLock;
+const openElsewhereMessage='別のタブかアプリで記録画面が開いています。先にそちらを閉じてから「再試行」を押してください。';
 async function ensureEditorLock(){
   if(editorLockHeld||!navigator.locks)return;
   await new Promise((resolve,reject)=>{
     navigator.locks.request('takechart-recording',{ifAvailable:true},async lock=>{
-      if(!lock){reject(Error('別のタブで記録画面が開いています。先にそのタブを閉じてください。'));return;}
+      if(!lock){reject(Object.assign(Error('open elsewhere'),{openElsewhere:true}));return;}
       editorLockHeld=true;resolve();
       await new Promise(release=>{releaseEditorLock=release;});
       editorLockHeld=false;
@@ -168,7 +169,7 @@ async function connect() {
   try {await loadCloud();}
   catch(error) {
     if(wasReady&&cloudReady&&error.retryable){cloudStatus(resendWanted?waitingMessage:'電波が届かないため接続を確認できません。入力はこのまま続けられます。');return;}
-    showLogin('データを安全に読み込めませんでした。別の記録タブがあれば閉じて、再試行してください。端末とDBのデータは保護されています。');$('authRetry').hidden=false;cloudStatus('読み込み未完了・送信は停止中');}
+    showLogin(error.openElsewhere?openElsewhereMessage:'データを安全に読み込めませんでした。別の記録タブがあれば閉じて、再試行してください。端末とDBのデータは保護されています。');$('authRetry').hidden=false;cloudStatus('読み込み未完了・送信は停止中');}
   finally {setBusy(false);}
 }
 $('cloudLogin').onsubmit=async event=>{
@@ -179,7 +180,7 @@ $('cloudLogin').onsubmit=async event=>{
     const auth=await cloudRequest('/auth/v1/token?grant_type=password',{method:'POST',data:{email:$('cloudEmail').value,password:$('cloudPassword').value}});
     acceptCloudAuth(auth);rememberCloud();
     await loadCloud();
-  }catch(error){showLogin('ログインまたはデータの読み込みに失敗しました。メール・パスワード・通信状態を確認してください。');$('authRetry').hidden=!cloudToken;}
+  }catch(error){showLogin(error.openElsewhere?openElsewhereMessage:'ログインまたはデータの読み込みに失敗しました。メール・パスワード・通信状態を確認してください。');$('authRetry').hidden=!cloudToken;}
   finally{$('cloudPassword').value='';setBusy(false);}
 };
 $('authRetry').onclick=()=>cloudToken?connect():resumeCloud();
@@ -375,7 +376,7 @@ async function resumeCloud() {
     if(!session?.refresh)return;
     cloudRefresh=session.refresh;cloudRevision=session.revision;
     await renewCloud();await loadCloud();
-  }catch{showLogin('ログイン情報を確認できませんでした。端末のデータは保護されています。ログインしてください。');}
+  }catch(error){showLogin(error.openElsewhere?openElsewhereMessage:'ログイン情報を確認できませんでした。端末のデータは保護されています。ログインしてください。');$('authRetry').hidden=!error.openElsewhere;}
   finally{setBusy(false);}
 }
 // Move existing controls rather than keeping duplicate forms or tables.
