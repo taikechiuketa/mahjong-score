@@ -45,6 +45,7 @@ async function app({local,server=fixture(),session=true,fail,baseline,denyBackup
   if(baseline)await w.TakechartSafety.put({id:'baseline:'+owner,data:baseline,revision:'rev1'});
   if(denyBackup)w.TakechartSafety.checkpoint=async()=>{throw Error('quota')};
   w.eval(fs.readFileSync('set-analysis.js','utf8'));
+  for(const file of ['stats-shared.js','monthly-ranking.js'])vm.runInContext(fs.readFileSync(file,'utf8'),dom.getInternalVMContext());
   const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
   for(const code of inline)vm.runInContext(code,dom.getInternalVMContext());
   vm.runInContext(fs.readFileSync('index-auth.js','utf8'),dom.getInternalVMContext());
