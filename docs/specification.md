@@ -189,4 +189,4 @@ push_auditログは登録・更新・解除・照合・ブラウザ更新申告�
 
 ## 自動テスト
 
-GitHub Actions（.github/workflows/check.yml）で、mainへの反映時・プルリクエスト時・手動実行時に `npm ci`、`npm test`、`npm audit --audit-level=high` を実行する。公開（GitHub Pages）とは独立しており、失敗しても公開は止まらないため、本番反映前に確認用ブランチで実行して成功を確かめる。
+GitHub Actions（.github/workflows/check.yml）で、main・feature/・fix/ブランチへのpush時、プルリクエスト時、手動実行時に `npm ci`、`npm test`、`npm audit --audit-level=high` を実行する。公開（GitHub Pages）とは独立しており、失敗しても公開は止まらないため、本番反映前に確認用ブランチで実行して成功を確かめる。
