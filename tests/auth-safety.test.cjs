@@ -159,4 +159,4 @@ test('履歴編集の±操作はドラフトに保護し、空欄と抜け番を
  assert.equal(draft().rounds[0].scores.a,'-50');input.value='';input.dispatchEvent(new a.w.Event('input',{bubbles:true}));input.closest('td').querySelector('[data-toggle-sign]').click();assert.equal(input.value,'');assert.equal(draft().rounds[0].scores.a,'');
  a.w.eval("state.rounds[0].scores.a='skip';renderSheet()");assert(!a.w.document.querySelector('[data-player="a"]').closest('td').querySelector('[data-toggle-sign]'));assert.equal(databaseWrites(a).length,0);a.dom.window.close();
 });
-(async()=>{for(const [n,f]of tests){try{await f();console.log('PASS '+n)}catch(e){console.error('FAIL '+n);console.error(e);process.exitCode=1}}})();
+(async()=>{for(const [n,f]of tests){try{await f();console.log('PASS '+n)}catch(e){console.error('FAIL '+n);console.error(e);process.exitCode=1}}process.exit()})();

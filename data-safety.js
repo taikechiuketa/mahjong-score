@@ -95,7 +95,7 @@ window.TakechartSafety = (() => {
       transaction.onerror = transaction.onabort = () => reject(transaction.error);
       const listed = store.get(indexId), stored = store.getAllKeys();
       stored.onsuccess = () => {
-        const known = new Map((listed.result?.entries || []).map(entry => [entry.id, entry]));
+        const known = new Map((listed.result?.data?.entries || []).map(entry => [entry.id, entry]));
         const ids = stored.result.filter(id => id !== indexId);
         const entries = [];
         const next = position => {
@@ -114,7 +114,7 @@ window.TakechartSafety = (() => {
           for (const entry of entries) if (used.get(entry.id) > entry.at) entry.at = used.get(entry.id);
           const keep = chooseCopies(entries);
           for (const entry of entries) if (!keep.has(entry.id)) store.delete(entry.id);
-          store.put({id: indexId, entries: entries.filter(entry => keep.has(entry.id))});
+          store.put({id: indexId, data: {entries: entries.filter(entry => keep.has(entry.id))}});
         };
         next(0);
       };
