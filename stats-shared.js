@@ -406,9 +406,51 @@ function filterHistory(history){
     })));
   });
 }
+// Years, months and sets the user opened or closed. Kept while redrawing, forgotten when the filter changes.
+const historyToggled=new Map();
+let historyFilterKey='';
+function historySetKey(set){return 'set:'+(set.archiveId||(set.date||'')+'#'+(set.sequence||1))}
+function groupHistory(filtered){
+  const years=new Map();
+  for(const entry of filtered){
+    const month=/^\d{4}-\d{2}$/.test(setMonth(entry.set))?setMonth(entry.set):'';
+    const year=month.slice(0,4);
+    if(!years.has(year))years.set(year,{year,count:0,months:new Map()});
+    const group=years.get(year);
+    group.count++;
+    if(!group.months.has(month))group.months.set(month,[]);
+    group.months.get(month).push(entry);
+  }
+  return [...years.values()];
+}
+// history → year → month → sets by day. renderCard(entry) returns one set's card.
+function renderHistory(history,renderCard){
+  const filtered=filterHistory(history);
+  const key=JSON.stringify([$('historyPlayer').value,$('historyRule').value]);
+  if(key!==historyFilterKey){historyToggled.clear();historyFilterKey=key;}
+  const isOpen=(id,initial)=>historyToggled.get(id)??initial;
+  // Only the newest month starts open. A short filtered result needs no folding.
+  const all=key!=='["",""]'&&filtered.length<=15;
+  const fold=(id,initial,className,title,count,body)=>`<details class="${className}" data-history-key="${id}"${isOpen(id,initial)?' open':''}><summary>${title}<span class="history-count">${count}セット</span></summary>${body}</details>`;
+  $('historyList').innerHTML=groupHistory(filtered).map(({year,count,months},yearIndex)=>
+    fold('year:'+year,all||yearIndex===0,'history-year',year?year+'年':'日付不明',count,[...months].map(([month,entries],monthIndex)=>{
+      const cards=entries.map(renderCard).join('');
+      return month?fold('month:'+month,all||(yearIndex===0&&monthIndex===0),'history-month',Number(month.slice(5))+'月',entries.length,cards):cards;
+    }).join(''))
+  ).join('')||'<p class="hint">条件に合うセットはありません。</p>';
+}
+function bindHistoryFolding(){
+  // Record only what the user presses; "toggle" would also fire for the initial state.
+  $('historyList').addEventListener('click',event=>{
+    const details=event.target.closest('summary')?.parentElement;
+    if(details?.dataset.historyKey)historyToggled.set(details.dataset.historyKey,!details.open);
+  });
+}
 function historyCard(set,{label='',edit='',remove='',share=''}={}){
   const results=setResults(set);
-  return `<details class="history-card"><summary>${esc(set.date||'日付不明')} - ${esc(set.sequence||1)} ${label}　${results.length}人 <span class="pill">${[...new Set(set.rounds.map(round=>roundLabel(round.mode)))].join(" ／ ")||"ルール未設定"}</span></summary><p class="hint">ポイント倍率 ${esc(set.rate??"—")} ／ チップレート ${esc(set.chipRate??"—")} pt/枚</p><div class="history-actions">${edit}${remove}${share}</div><table class="history-table"><thead><tr><th>名前</th><th>pt</th><th>チップ</th><th>精算額</th></tr></thead><tbody>${results.map(r=>`<tr><td>${esc(r.name)}</td><td>${fmt(r.pt)}</td><td>${fmt(r.chips)}</td><td>${fmt(r.yen)}pt</td></tr>`).join('')}</tbody></table>${renderSetBreakdown(set)}</details>`;
+  const key=historySetKey(set);
+  const day=/^\d{4}\/\d{2}\/\d{2}$/.test(set.date||'')?set.date.slice(5).split('/').map(Number).join('/'):set.date||'日付不明';
+  return `<details class="history-card" data-history-key="${esc(key)}"${historyToggled.get(key)?' open':''}><summary>${esc(day)} - ${esc(set.sequence||1)} ${label}　${results.length}人 <span class="pill">${[...new Set(set.rounds.map(round=>roundLabel(round.mode)))].join(" ／ ")||"ルール未設定"}</span></summary><p class="hint">ポイント倍率 ${esc(set.rate??"—")} ／ チップレート ${esc(set.chipRate??"—")} pt/枚</p><div class="history-actions">${edit}${remove}${share}</div><table class="history-table"><thead><tr><th>名前</th><th>pt</th><th>チップ</th><th>精算額</th></tr></thead><tbody>${results.map(r=>`<tr><td>${esc(r.name)}</td><td>${fmt(r.pt)}</td><td>${fmt(r.chips)}</td><td>${fmt(r.yen)}pt</td></tr>`).join('')}</tbody></table>${renderSetBreakdown(set)}</details>`;
 }
 function bindStatsControls(){
   $('showTotals').onclick=()=>selectStatsView('totals');
@@ -442,6 +484,7 @@ function bindStatsControls(){
     selectPlayerStatsTab(tabs[target].dataset.mode);
     tabs[target].focus();
   };
+  bindHistoryFolding();
   bindRanking('monthly');
   bindRanking('yearly');
 }

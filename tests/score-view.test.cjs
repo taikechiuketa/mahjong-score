@@ -54,6 +54,15 @@ async function publicPage(search=''){
  assert(p.el('historyList').querySelector('.set-rank-analysis'));
  assert(p.el('historyList').querySelector('.set-round-details .score-scroll thead'));
  console.log('PASS 通算期間とR推移期間の独立・現在R固定・レーティングからの個人成績は全期間');
+ const list=p.el('historyList'),open=()=>[...list.querySelectorAll('details[data-history-key][open]')].map(d=>d.dataset.historyKey);
+ assert.deepEqual([...list.querySelectorAll('summary')].slice(0,2).map(s=>s.textContent),['2026年2セット','11月1セット']);
+ assert.deepEqual(open(),['year:2026','month:2026-11']);
+ const press=key=>list.querySelector(`[data-history-key="${key}"]>summary`).click();
+ press('month:2026-10');press('month:2026-11');press('set:2026/10/01#1');p.w.eval('renderStats()');
+ assert.deepEqual(open(),['year:2026','month:2026-10','set:2026/10/01#1']);
+ p.el('historyPlayer').value='A';p.el('historyPlayer').onchange();assert.deepEqual(open(),['year:2026','month:2026-11','month:2026-10']);
+ p.el('historyRule').value='yonma';p.el('historyRule').onchange();assert.match(list.textContent,/条件に合うセットはありません/);
+ console.log('PASS 履歴を年・月でまとめ、開閉を再描画後も維持し、絞り込みで開き直す');
  p.dom.window.close();
  const q=await publicPage('?date=2026%2F10%2F01&set=1');assert(!q.el('sharedSet').hidden);assert(q.el('sharedResult').querySelector('.set-rank-analysis'));assert(q.el('sharedResult').querySelector('.score-scroll thead'));
  console.log('PASS 既存共有URLでもセット分析と名前固定の半荘別スコアを表示');q.dom.window.close();

@@ -62,3 +62,16 @@
 
 /* While typing scores, use the space above the keyboard for the table (score-keyboard.js). */
 .score-keyboard .navtabs{position:static}
+
+/* History folded by year and month */
+#historyList{margin-top:12px}
+.history-year{margin-bottom:10px}
+.history-year>summary,.history-month>summary{cursor:pointer;display:flex;align-items:center;min-height:44px;gap:8px;font-weight:700;list-style:none}
+.history-year>summary::-webkit-details-marker,.history-month>summary::-webkit-details-marker{display:none}
+.history-year>summary::before,.history-month>summary::before{content:"";width:7px;height:7px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);margin:0 3px}
+.history-year[open]>summary::before,.history-month[open]>summary::before{transform:rotate(45deg)}
+.history-year>summary{font-size:17px;padding:0 12px;border-radius:10px;background:#f3f3f5}
+.history-month{margin-left:12px}
+.history-month>summary{font-size:15px;padding:0 8px;border-bottom:1px solid #ddd}
+.history-month>.history-card,.history-year>.history-card{margin-left:12px}
+.history-count{margin-left:auto;font-size:13px;font-weight:500;color:#555861}
